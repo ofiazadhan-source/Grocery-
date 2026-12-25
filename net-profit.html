@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Net Profit - Grocery</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,sans-serif}
+body{background:#f5f5f5;padding:15px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+h1{color:#1565c0;font-size:22px}
+.back{text-decoration:none;background:#fff;padding:8px 12px;border-radius:10px;color:#1565c0;font-weight:bold}
+.card{background:#fff;padding:18px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:15px}
+input[type=date]{width:100%;padding:14px;border:2px solid #ddd;border-radius:12px;font-size:16px;margin-bottom:5px}
+.row{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #eee;font-size:16px}
+.row b{font-size:17px}
+.green{color:#2e7d32}.red{color:#c62828}.orange{color:#e65100}
+.profit{text-align:center;padding:22px;border-radius:16px;color:#fff}
+.profit small{font-size:14px;opacity:.9}
+.profit h2{font-size:38px;margin-top:5px}
+.positive{background:linear-gradient(135deg,#2e7d32,#43a047)}
+.negative{background:linear-gradient(135deg,#c62828,#e53935)}
+.note{font-size:13px;color:#888;text-align:center;margin-top:12px;line-height:1.5}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>💰 Net Profit</h1>
+  <a class="back" href="index.html">← Menu</a>
+</div>
+
+<div class="card">
+  <label style="font-weight:bold;font-size:14px">Pili ka ng araw</label>
+  <input type="date" id="date" onchange="load()">
+</div>
+
+<div class="profit" id="profitBox">
+  <small>NET PROFIT</small>
+  <h2>₱<span id="net">0</span></h2>
+</div>
+
+<div class="card" style="margin-top:15px">
+  <div class="row"><span>🛒 Benta (POS)</span><b class="green">+ ₱<span id="sales">0</span></b></div>
+  <div class="row"><span>🚚 Delivery / Puhunan</span><b class="orange">- ₱<span id="delivery">0</span></b></div>
+  <div class="row"><span>💸 Expenses</span><b class="red">- ₱<span id="expenses">0</span></b></div>
+  <p class="note">Net Profit = Benta - Delivery - Expenses<br>
+  Normal na negative pag bagong delivery ka, kasi hindi pa nabebenta yung stock.</p>
+</div>
+
+<script type="module">
+import { db } from "./firebase-config.js";
+import { collection, getDocs, query, where }
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+document.getElementById("date").value=new Date().toISOString().slice(0,10);
+
+async function sumByDate(col, field, date){
+  const q=query(collection(db,col),where("date","==",date));
+  const snap=await getDocs(q);
+  let total=0;
+  snap.forEach(d=>{ total+=Number(d.data()[field])||0; });
+  return total;
+}
+
+window.load=async function(){
+  const date=document.getElementById("date").value;
+  document.getElementById("net").innerText="...";
+  try{
+    const sales=await sumByDate("grocery-sales","total",date);
+    const delivery=await sumByDate("grocery-deliveries","cost",date);
+    const expenses=await sumByDate("grocery-expenses","amount",date);
+    const net=sales-delivery-expenses;
+
+    document.getElementById("sales").innerText=sales.toLocaleString();
+    document.getElementById("delivery").innerText=delivery.toLocaleString();
+    document.getElementById("expenses").innerText=expenses.toLocaleString();
+    document.getElementById("net").innerText=net.toLocaleString();
+    document.getElementById("profitBox").className=
+      "profit "+(net>=0?"positive":"negative");
+  }catch(e){
+    alert("❌ Error: "+e.message);
+  }
+}
+
+load();
+</script>
+</body>
+</html>
