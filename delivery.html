@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delivery - Grocery</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,sans-serif}
+body{background:#f5f5f5;padding:15px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+h1{color:#e65100;font-size:22px}
+.back{text-decoration:none;background:#fff;padding:8px 12px;border-radius:10px;color:#e65100;font-weight:bold}
+.card{background:#fff;padding:18px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:15px}
+label{font-weight:bold;font-size:14px;display:block;margin:12px 0 5px}
+select,input{width:100%;padding:14px;border:2px solid #ddd;border-radius:12px;font-size:16px}
+button{width:100%;padding:16px;border:none;border-radius:12px;background:#fb8c00;color:#fff;font-size:17px;font-weight:bold;cursor:pointer;margin-top:18px}
+.stock-now{background:#fff3e0;padding:12px;border-radius:10px;text-align:center;font-weight:bold;margin-top:12px}
+.item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee;font-size:14px}
+small{color:#888}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>🚚 Delivery</h1>
+  <a class="back" href="index.html">← Menu</a>
+</div>
+
+<div class="card">
+  <h3>Dumating na Stock</h3>
+
+  <label>Product</label>
+  <select id="product" onchange="showStock()"><option>Loading...</option></select>
+  <div class="stock-now" id="stockNow">Stock ngayon: -</div>
+
+  <label>Ilang idadagdag?</label>
+  <input id="qty" type="number" placeholder="Hal. Bigas 25 kung 1 cavan, Itlog 30 kung 1 tray">
+
+  <label>Magkano puhunan / binayaran?</label>
+  <input id="cost" type="number" placeholder="Hal. 1250">
+
+  <label>Supplier (optional)</label>
+  <input id="supplier" placeholder="Hal. Puregold, palengke">
+
+  <button id="saveBtn" onclick="saveDelivery()">✅ SAVE DELIVERY</button>
+</div>
+
+<div class="card">
+  <h3>Recent Deliveries</h3>
+  <div id="list"><p style="color:#888">Loading...</p></div>
+</div>
+
+<script type="module">
+import { db } from "./firebase-config.js";
+import { collection, getDocs, addDoc, doc, updateDoc, serverTimestamp, query, orderBy, limit }
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+let products=[];
+
+async function load(){
+  const snap=await getDocs(collection(db,"grocery-products"));
+  products=snap.docs.map(d=>({id:d.id,...d.data()}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+
+  document.getElementById("product").innerHTML=
+    products.map(p=>`<option value="${p.id}">${p.icon||""} ${p.name}</option>`).join("");
+  showStock(); loadList();
+}
+
+window.showStock=function(){
+  const p=products.find(x=>x.id===document.getElementById("product").value);
+  if(p) document.getElementById("stockNow").innerText=
+    `Stock ngayon: ${p.stock} ${p.unit}`;
+}
+
+async function loadList(){
+  try{
+    const q=query(collection(db,"grocery-deliveries"),orderBy("createdAt","desc"),limit(20));
+    const snap=await getDocs(q);
+    document.getElementById("list").innerHTML=snap.empty
+      ? '<p style="color:#888">Wala pang delivery</p>'
+      : snap.docs.map(d=>{
+          const x=d.data();
+          return `<div class="item"><span><b>${x.productName}</b> +${x.qty} ${x.unit}<br><small>${x.date} ${x.supplier||""}</small></span><b>₱${x.cost}</b></div>`;
+        }).join("");
+  }catch(e){
+    document.getElementById("list").innerHTML="Wala pang delivery";
+  }
+}
+
+window.saveDelivery=async function(){
+  const id=document.getElementById("product").value;
+  const qty=Number(document.getElementById("qty").value);
+  const cost=Number(document.getElementById("cost").value)||0;
+  const supplier=document.getElementById("supplier").value.trim();
+  const p=products.find(x=>x.id===id);
+
+  if(!p || !qty || qty<=0) return alert("Lagay mo ilang idadagdag");
+
+  const btn=document.getElementById("saveBtn");
+  btn.innerText="Saving..."; btn.disabled=true;
+  try{
+    await updateDoc(doc(db,"grocery-products",id),{stock:p.stock+qty});
+    await addDoc(collection(db,"grocery-deliveries"),{
+      productId:id, productName:p.name, qty, unit:p.unit, cost, supplier,
+      createdAt:serverTimestamp(), date:new Date().toISOString().slice(0,10)
+    });
+    alert(`✅ Nadagdag na!\n${p.name}: ${p.stock} → ${p.stock+qty} ${p.unit}`);
+    document.getElementById("qty").value="";
+    document.getElementById("cost").value="";
+    document.getElementById("supplier").value="";
+    load();
+  }catch(e){ alert("❌ Error: "+e.message); }
+  btn.innerText="✅ SAVE DELIVERY"; btn.disabled=false;
+}
+
+load();
+</script>
+</body>
+</html>
