@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grocery POS</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,sans-serif}
+body{background:#f5f5f5;padding:15px;padding-bottom:95px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+h1{color:#2e7d32}
+.back{text-decoration:none;background:#fff;padding:8px 12px;border-radius:10px;color:#2e7d32;font-weight:bold}
+#search{width:100%;padding:14px;border:2px solid #a5d6a7;border-radius:12px;font-size:16px;margin-bottom:12px;position:sticky;top:10px;z-index:10}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.product{background:#fff;padding:15px;border-radius:12px;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.08);cursor:pointer;position:relative}
+.arrow{position:absolute;top:8px;right:10px;color:#2e7d32;font-weight:bold}
+.icon{font-size:34px}.name{font-weight:bold;font-size:14px;margin:5px 0}
+.price{color:#2e7d32;font-weight:bold;font-size:13px}.stock{font-size:12px;color:#888}
+.floating-cart{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;background:#2e7d32;color:#fff;border-radius:16px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer}
+.badge{background:#ff9800;border-radius:50%;padding:2px 8px;margin-left:5px}
+.total-float{font-size:20px;font-weight:bold}
+.view{background:#fff;color:#2e7d32;padding:8px 12px;border-radius:10px;font-weight:bold;font-size:13px}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;align-items:flex-end}
+.sheet{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:20px;max-height:85vh;overflow:auto}
+.sheet h3{text-align:center;margin-bottom:15px}
+.variant{width:100%;padding:16px;margin-bottom:10px;border:2px solid #e8f5e9;border-radius:12px;background:#fff;font-size:16px;display:flex;justify-content:space-between;cursor:pointer}
+.variant b{color:#2e7d32}
+.close{width:100%;padding:14px;border:none;border-radius:12px;background:#eee;font-weight:bold;cursor:pointer;margin-top:10px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #eee}
+.qty button{width:32px;height:32px;border:none;border-radius:8px;background:#e8f5e9;font-weight:bold;cursor:pointer}
+.total{font-size:22px;font-weight:bold;text-align:right;margin:12px 0}
+#cash{width:100%;padding:14px;border:2px solid #ddd;border-radius:12px;font-size:18px;text-align:center}
+.change{text-align:right;font-size:18px;font-weight:bold;color:#2e7d32;margin:10px 0}
+.checkout{width:100%;padding:16px;border:none;border-radius:12px;background:#2e7d32;color:#fff;font-size:18px;font-weight:bold;cursor:pointer}
+.clear{width:100%;padding:12px;border:none;border-radius:12px;background:#ffebee;color:#c62828;font-weight:bold;margin-top:8px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>🛒 Grocery POS</h1>
+  <a class="back" href="index.html">← Menu</a>
+</div>
+
+<input id="search" placeholder="🔍 Search product...">
+<div class="grid" id="products"><p>Loading sa Firebase...</p></div>
+
+<div class="floating-cart" onclick="openCart()">
+  <div><b>🛒 Cart</b><span class="badge" id="itemCount">0</span></div>
+  <div class="total-float">₱<span id="floatTotal">0</span></div>
+  <div class="view">VIEW ▲</div>
+</div>
+
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()">
+  <div class="sheet"><h3 id="modalTitle"></h3><div id="variantList"></div>
+  <button class="close" onclick="closeModal()">Cancel</button></div>
+</div>
+
+<div class="modal" id="cartModal" onclick="if(event.target===this)closeCart()">
+  <div class="sheet">
+    <h3>🛒 Cart ▼</h3>
+    <div id="cartItems"></div>
+    <div class="total">Total: ₱<span id="total">0</span></div>
+    <input id="cash" type="number" placeholder="Cash ng customer">
+    <div class="change">Sukli: ₱<span id="change">0</span></div>
+    <button class="checkout" id="checkoutBtn" onclick="checkout()">✅ CHECKOUT</button>
+    <button class="clear" onclick="clearCart()">Clear Cart</button>
+    <button class="close" onclick="closeCart()">▼ Balik sa Products</button>
+  </div>
+</div>
+
+<script type="module">
+import { db } from "./firebase-config.js";
+import { collection, getDocs, addDoc, doc, updateDoc, serverTimestamp }
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+let products=[], cart={};
+
+const sample=[
+ {name:"Bigas",icon:"🍚",stock:50,unit:"kg",variants:[{name:"Per Kilo",price:55,deduct:1},{name:"5 Kilo",price:270,deduct:5},{name:"Half Cavan 12.5kg",price:650,deduct:12.5},{name:"Per Cavan 25kg",price:1250,deduct:25}]},
+ {name:"Mantika",icon:"🫗",stock:30,unit:"bote",variants:[{name:"350ml Bote",price:45,deduct:1},{name:"1 Litro",price:110,deduct:3},{name:"1 Gallon",price:380,deduct:11}]},
+ {name:"Asukal",icon:"🧂",stock:40,unit:"1/4",variants:[{name:"1/4 Kilo",price:28,deduct:1},{name:"1/2 Kilo",price:55,deduct:2},{name:"1 Kilo",price:105,deduct:4}]},
+ {name:"Itlog",icon:"🥚",stock:120,unit:"pcs",variants:[{name:"Per Piraso",price:10,deduct:1},{name:"Half Tray 15pcs",price:140,deduct:15},{name:"Per Tray 30pcs",price:270,deduct:30}]},
+ {name:"Kape 3-in-1",icon:"☕",stock:100,unit:"pcs",variants:[{name:"Per Sachet",price:12,deduct:1},{name:"Per Tie 10pcs",price:110,deduct:10}]},
+ {name:"Sardinas",icon:"🥫",stock:60,unit:"pcs",variants:[{name:"Per Lata",price:28,deduct:1},{name:"Per Box 100pcs",price:2600,deduct:100}]},
+];
+
+async function loadProducts(){
+  try{
+    let snap=await getDocs(collection(db,"grocery-products"));
+    if(snap.empty){
+      for(const p of sample) await addDoc(collection(db,"grocery-products"),p);
+      snap=await getDocs(collection(db,"grocery-products"));
+    }
+    products=snap.docs.map(d=>({id:d.id,...d.data()}));
+    renderProducts();
+  }catch(e){
+    document.getElementById("products").innerHTML="❌ Error sa Firebase: "+e.message+"<br><br>Check mo Firestore Rules, dapat naka-allow read/write muna.";
+    console.log(e);
+  }
+}
+
+function renderProducts(){
+  const q=document.getElementById("search").value.toLowerCase();
+  document.getElementById("products").innerHTML=products.filter(p=>p.name.toLowerCase().includes(q)).map(p=>`
+    <div class="product" onclick="openVariants('${p.id}')">
+      <div class="arrow">▼</div><div class="icon">${p.icon||"📦"}</div>
+      <div class="name">${p.name}</div>
+      <div class="price">₱${p.variants[0].price} pataas</div>
+      <div class="stock">Stock: ${p.stock} ${p.unit}</div>
+    </div>`).join("");
+}
+
+window.openVariants=function(id){
+  const p=products.find(x=>x.id===id);
+  document.getElementById("modalTitle").innerText=(p.icon||"")+" "+p.name+" - Pili ka:";
+  document.getElementById("variantList").innerHTML=p.variants.map((v,i)=>`
+    <button class="variant" onclick="add('${p.id}',${i})"><span>${v.name}</span><b>₱${v.price}</b></button>`).join("");
+  document.getElementById("modal").style.display="flex";
+}
+window.closeModal=()=>document.getElementById("modal").style.display="none";
+window.openCart=()=>document.getElementById("cartModal").style.display="flex";
+window.closeCart=()=>document.getElementById("cartModal").style.display="none";
+
+window.add=function(productId,variantIndex){
+  const p=products.find(x=>x.id===productId), v=p.variants[variantIndex];
+  const key=productId+"-"+variantIndex;
+  const nasaCart=Object.values(cart).filter(i=>i.productId===productId).reduce((s,i)=>s+i.qty*i.deduct,0);
+  if(nasaCart+v.deduct>p.stock) return alert("Kulang stock! "+p.stock+" "+p.unit+" na lang");
+  if(!cart[key]) cart[key]={name:p.name+" ("+v.name+")",price:v.price,qty:0,deduct:v.deduct,productId};
+  cart[key].qty++; closeModal(); renderCart();
+}
+window.changeQty=function(key,amt){cart[key].qty+=amt; if(cart[key].qty<=0)delete cart[key]; renderCart()}
+function getTotal(){return Object.values(cart).reduce((s,i)=>s+i.price*i.qty,0)}
+function getCount(){return Object.values(cart).reduce((s,i)=>s+i.qty,0)}
+
+function renderCart(){
+  const box=document.getElementById("cartItems");
+  box.innerHTML=!Object.keys(cart).length
+    ? '<p style="color:#888;text-align:center;padding:10px">Wala pang laman</p>'
+    : Object.entries(cart).map(([key,i])=>`
+      <div class="item"><span>${i.name}<br><small>₱${i.price} x ${i.qty} = ₱${i.price*i.qty}</small></span>
+      <span class="qty"><button onclick="changeQty('${key}',-1)">-</button><b> ${i.qty} </b><button onclick="changeQty('${key}',1)">+</button></span></div>`).join("");
+  document.getElementById("total").innerText=getTotal();
+  document.getElementById("floatTotal").innerText=getTotal();
+  document.getElementById("itemCount").innerText=getCount();
+  updateChange();
+}
+function updateChange(){
+  const cash=Number(document.getElementById("cash").value)||0;
+  document.getElementById("change").innerText=Math.max(cash-getTotal(),0);
+}
+
+window.checkout=async function(){
+  const total=getTotal(), cash=Number(document.getElementById("cash").value)||0;
+  if(!total) return alert("Wala pang laman!");
+  if(cash<total) return alert("Kulang ang cash!");
+  const btn=document.getElementById("checkoutBtn");
+  btn.innerText="Saving..."; btn.disabled=true;
+  try{
+    // bawas stock per product
+    const bawas={};
+    Object.values(cart).forEach(i=>{bawas[i.productId]=(bawas[i.productId]||0)+i.qty*i.deduct});
+    for(const [id,amt] of Object.entries(bawas)){
+      const p=products.find(x=>x.id===id);
+      await updateDoc(doc(db,"grocery-products",id),{stock:p.stock-amt});
+    }
+    // save benta
+    await addDoc(collection(db,"grocery-sales"),{
+      items:Object.values(cart), total, cash, change:cash-total,
+      createdAt:serverTimestamp(), date:new Date().toISOString().slice(0,10)
+    });
+    alert("✅ Bayad na!\nTotal: ₱"+total+"\nSukli: ₱"+(cash-total));
+    clearCart(); closeCart(); loadProducts();
+  }catch(e){ alert("❌ Error: "+e.message); }
+  btn.innerText="✅ CHECKOUT"; btn.disabled=false;
+}
+window.clearCart=function(){cart={};document.getElementById("cash").value="";renderCart()}
+
+document.getElementById("search").oninput=renderProducts;
+document.getElementById("cash").oninput=updateChange;
+loadProducts(); renderCart();
+</script>
+</body>
+</html>
