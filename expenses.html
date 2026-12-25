@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expenses - Grocery</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Segoe UI,sans-serif}
+body{background:#f5f5f5;padding:15px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+h1{color:#c62828;font-size:22px}
+.back{text-decoration:none;background:#fff;padding:8px 12px;border-radius:10px;color:#c62828;font-weight:bold}
+.card{background:#fff;padding:18px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:15px}
+label{font-weight:bold;font-size:14px;display:block;margin:12px 0 5px}
+select,input{width:100%;padding:14px;border:2px solid #ddd;border-radius:12px;font-size:16px}
+button{width:100%;padding:16px;border:none;border-radius:12px;background:#e53935;color:#fff;font-size:17px;font-weight:bold;cursor:pointer;margin-top:18px}
+.total{background:#ffebee;padding:16px;border-radius:12px;text-align:center;font-size:20px;font-weight:bold;color:#c62828}
+.item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee;font-size:14px}
+small{color:#888}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>💸 Expenses</h1>
+  <a class="back" href="index.html">← Menu</a>
+</div>
+
+<div class="card">
+  <div class="total">Gastos Ngayon: ₱<span id="totalToday">0</span></div>
+
+  <label>Category</label>
+  <select id="category">
+    <option>Kuryente</option>
+    <option>Tubig</option>
+    <option>Upa</option>
+    <option>Sweldo</option>
+    <option>Gas / Pamasahe</option>
+    <option>Plastic / Supot</option>
+    <option>Load / Internet</option>
+    <option>Iba Pa</option>
+  </select>
+
+  <label>Magkano?</label>
+  <input id="amount" type="number" placeholder="Hal. 500">
+
+  <label>Note (optional)</label>
+  <input id="note" placeholder="Hal. bayad kuryente Dec">
+
+  <button id="saveBtn" onclick="saveExpense()">✅ SAVE EXPENSE</button>
+</div>
+
+<div class="card">
+  <h3>Recent Expenses</h3>
+  <div id="list"><p style="color:#888">Loading...</p></div>
+</div>
+
+<script type="module">
+import { db } from "./firebase-config.js";
+import { collection, getDocs, addDoc, serverTimestamp, query, orderBy, limit }
+from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const today=new Date().toISOString().slice(0,10);
+
+async function load(){
+  try{
+    const q=query(collection(db,"grocery-expenses"),orderBy("createdAt","desc"),limit(50));
+    const snap=await getDocs(q);
+    let total=0;
+    document.getElementById("list").innerHTML=snap.empty
+      ? '<p style="color:#888">Wala pang expenses</p>'
+      : snap.docs.map(d=>{
+          const x=d.data();
+          if(x.date===today) total+=Number(x.amount)||0;
+          return `<div class="item"><span><b>${x.category}</b><br><small>${x.date} ${x.note||""}</small></span><b>₱${x.amount}</b></div>`;
+        }).join("");
+    document.getElementById("totalToday").innerText=total;
+  }catch(e){
+    document.getElementById("list").innerHTML="Wala pang expenses";
+  }
+}
+
+window.saveExpense=async function(){
+  const category=document.getElementById("category").value;
+  const amount=Number(document.getElementById("amount").value);
+  const note=document.getElementById("note").value.trim();
+  if(!amount || amount<=0) return alert("Lagay mo magkano");
+
+  const btn=document.getElementById("saveBtn");
+  btn.innerText="Saving..."; btn.disabled=true;
+  try{
+    await addDoc(collection(db,"grocery-expenses"),{
+      category, amount, note,
+      createdAt:serverTimestamp(), date:today
+    });
+    alert("✅ Na-save na gastos: "+category+" ₱"+amount);
+    document.getElementById("amount").value="";
+    document.getElementById("note").value="";
+    load();
+  }catch(e){ alert("❌ Error: "+e.message); }
+  btn.innerText="✅ SAVE EXPENSE"; btn.disabled=false;
+}
+
+load();
+</script>
+</body>
+</html>
